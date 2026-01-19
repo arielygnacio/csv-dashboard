@@ -1,0 +1,814 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CSV Dashboard - Análisis de Datos</title>
+    <!-- Bootstrap 5 CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha1/dist/css/bootstrap.min.css" rel="stylesheet">
+    <!-- Bootstrap Icons -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.3/font/bootstrap-icons.css">
+    <!-- Chart.js para gráficos -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root {
+            --primary-color: #4361ee;
+            --secondary-color: #3a0ca3;
+            --light-color: #f8f9fa;
+            --dark-color: #212529;
+            --success-color: #4cc9f0;
+            --warning-color: #f72585;
+        }
+        
+        body {
+            background-color: #f5f7fb;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        
+        .navbar-brand {
+            font-weight: 700;
+            color: var(--primary-color) !important;
+        }
+        
+        .card {
+            border-radius: 12px;
+            border: none;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+            transition: transform 0.3s;
+            margin-bottom: 20px;
+        }
+        
+        .card:hover {
+            transform: translateY(-5px);
+        }
+        
+        .card-header {
+            background-color: var(--primary-color);
+            color: white;
+            border-radius: 12px 12px 0 0 !important;
+            font-weight: 600;
+        }
+        
+        .stat-card {
+            text-align: center;
+            padding: 20px 10px;
+        }
+        
+        .stat-icon {
+            font-size: 2.5rem;
+            margin-bottom: 10px;
+            color: var(--primary-color);
+        }
+        
+        .stat-value {
+            font-size: 2.2rem;
+            font-weight: 700;
+            color: var(--secondary-color);
+        }
+        
+        .stat-label {
+            font-size: 0.9rem;
+            color: #6c757d;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+        
+        .filter-section {
+            background-color: white;
+            padding: 20px;
+            border-radius: 12px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+            margin-bottom: 25px;
+        }
+        
+        .data-table {
+            font-size: 0.9rem;
+        }
+        
+        .data-table thead {
+            background-color: var(--primary-color);
+            color: white;
+        }
+        
+        .data-table th {
+            font-weight: 600;
+        }
+        
+        .chart-container {
+            position: relative;
+            height: 300px;
+            width: 100%;
+        }
+        
+        .loading {
+            display: none;
+            text-align: center;
+            padding: 40px;
+        }
+        
+        .spinner {
+            width: 3rem;
+            height: 3rem;
+        }
+        
+        .btn-primary {
+            background-color: var(--primary-color);
+            border-color: var(--primary-color);
+            font-weight: 600;
+        }
+        
+        .btn-primary:hover {
+            background-color: var(--secondary-color);
+            border-color: var(--secondary-color);
+        }
+        
+        footer {
+            margin-top: 40px;
+            padding: 20px 0;
+            background-color: var(--dark-color);
+            color: white;
+            text-align: center;
+        }
+        
+        .api-status {
+            display: inline-block;
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            margin-right: 8px;
+        }
+        
+        .api-status.connected {
+            background-color: #2ecc71;
+        }
+        
+        .api-status.disconnected {
+            background-color: #e74c3c;
+        }
+        
+        .data-preview {
+            max-height: 300px;
+            overflow-y: auto;
+        }
+        
+        @media (max-width: 768px) {
+            .stat-value {
+                font-size: 1.8rem;
+            }
+            
+            .chart-container {
+                height: 250px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <!-- Navbar -->
+    <nav class="navbar navbar-expand-lg navbar-light bg-white shadow-sm">
+        <div class="container">
+            <a class="navbar-brand" href="#">
+                <i class="bi bi-graph-up"></i> CSV Dashboard
+            </a>
+            <div class="d-flex align-items-center">
+                <span id="apiStatus" class="me-3">
+                    <span class="api-status disconnected"></span>
+                    <small>API desconectada</small>
+                </span>
+                <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
+                    <span class="navbar-toggler-icon"></span>
+                </button>
+            </div>
+            <div class="collapse navbar-collapse" id="navbarNav">
+                <ul class="navbar-nav ms-auto">
+                    <li class="nav-item">
+                        <a class="nav-link active" href="#"><i class="bi bi-house-door"></i> Inicio</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="#" id="refreshData"><i class="bi bi-arrow-clockwise"></i> Actualizar</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="#about"><i class="bi bi-info-circle"></i> Acerca de</a>
+                    </li>
+                </ul>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Contenido principal -->
+    <div class="container mt-4">
+        <div class="row">
+            <div class="col-12">
+                <div class="filter-section">
+                    <h4 class="mb-3"><i class="bi bi-funnel"></i> Filtros de Datos</h4>
+                    <div class="row">
+                        <div class="col-md-3 mb-3">
+                            <label for="columnFilter" class="form-label">Columna</label>
+                            <select class="form-select" id="columnFilter">
+                                <option value="all">Todas las columnas</option>
+                                <!-- Las opciones se llenarán con JavaScript -->
+                            </select>
+                        </div>
+                        <div class="col-md-3 mb-3">
+                            <label for="valueFilter" class="form-label">Valor (contiene)</label>
+                            <input type="text" class="form-control" id="valueFilter" placeholder="Ej: ventas">
+                        </div>
+                        <div class="col-md-3 mb-3">
+                            <label for="sortBy" class="form-label">Ordenar por</label>
+                            <select class="form-select" id="sortBy">
+                                <option value="none">Sin ordenar</option>
+                                <!-- Las opciones se llenarán con JavaScript -->
+                            </select>
+                        </div>
+                        <div class="col-md-3 mb-3 d-flex align-items-end">
+                            <button class="btn btn-primary w-100" id="applyFilters">
+                                <i class="bi bi-filter"></i> Aplicar Filtros
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Estadísticas -->
+        <div class="row" id="statsRow">
+            <div class="col-md-3 col-sm-6">
+                <div class="card stat-card">
+                    <div class="stat-icon">
+                        <i class="bi bi-table"></i>
+                    </div>
+                    <div class="stat-value" id="totalRows">0</div>
+                    <div class="stat-label">Filas Totales</div>
+                </div>
+            </div>
+            <div class="col-md-3 col-sm-6">
+                <div class="card stat-card">
+                    <div class="stat-icon">
+                        <i class="bi bi-columns"></i>
+                    </div>
+                    <div class="stat-value" id="totalColumns">0</div>
+                    <div class="stat-label">Columnas</div>
+                </div>
+            </div>
+            <div class="col-md-3 col-sm-6">
+                <div class="card stat-card">
+                    <div class="stat-icon">
+                        <i class="bi bi-calendar-date"></i>
+                    </div>
+                    <div class="stat-value" id="dateRange">-</div>
+                    <div class="stat-label">Rango de Fechas</div>
+                </div>
+            </div>
+            <div class="col-md-3 col-sm-6">
+                <div class="card stat-card">
+                    <div class="stat-icon">
+                        <i class="bi bi-bar-chart"></i>
+                    </div>
+                    <div class="stat-value" id="numericColumns">0</div>
+                    <div class="stat-label">Columnas Numéricas</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Gráficos y tabla -->
+        <div class="row">
+            <div class="col-lg-8">
+                <div class="card">
+                    <div class="card-header">
+                        <i class="bi bi-bar-chart-line"></i> Visualización de Datos
+                    </div>
+                    <div class="card-body">
+                        <div class="chart-container">
+                            <canvas id="dataChart"></canvas>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-lg-4">
+                <div class="card">
+                    <div class="card-header">
+                        <i class="bi bi-pie-chart"></i> Distribución
+                    </div>
+                    <div class="card-body">
+                        <div class="chart-container">
+                            <canvas id="pieChart"></canvas>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Tabla de datos -->
+        <div class="row">
+            <div class="col-12">
+                <div class="card">
+                    <div class="card-header d-flex justify-content-between align-items-center">
+                        <div>
+                            <i class="bi bi-table"></i> Vista Previa de Datos
+                        </div>
+                        <div>
+                            <small id="showingRows">Mostrando 0 filas</small>
+                        </div>
+                    </div>
+                    <div class="card-body">
+                        <div class="data-preview">
+                            <table class="table table-hover data-table" id="dataTable">
+                                <thead>
+                                    <tr id="tableHeaders">
+                                        <!-- Las cabeceras se llenarán con JavaScript -->
+                                    </tr>
+                                </thead>
+                                <tbody id="tableBody">
+                                    <!-- Las filas se llenarán con JavaScript -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Loading spinner -->
+        <div class="row mt-4">
+            <div class="col-12 text-center loading" id="loadingSpinner">
+                <div class="spinner-border text-primary spinner" role="status">
+                    <span class="visually-hidden">Cargando...</span>
+                </div>
+                <p class="mt-3">Cargando datos desde la API...</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Footer -->
+    <footer id="about">
+        <div class="container">
+            <div class="row">
+                <div class="col-md-6">
+                    <h5>CSV Dashboard</h5>
+                    <p>Un frontend simple para visualizar datos CSV consumidos desde una API Node.js.</p>
+                    <p>Proyecto para demostrar habilidades en HTML, CSS, JavaScript y consumo de APIs.</p>
+                </div>
+                <div class="col-md-6">
+                    <h5>Tecnologías utilizadas</h5>
+                    <ul class="list-unstyled">
+                        <li><i class="bi bi-check-circle-fill text-success me-2"></i>HTML5 / CSS3</li>
+                        <li><i class="bi bi-check-circle-fill text-success me-2"></i>JavaScript (Vanilla)</li>
+                        <li><i class="bi bi-check-circle-fill text-success me-2"></i>Bootstrap 5</li>
+                        <li><i class="bi bi-check-circle-fill text-success me-2"></i>Chart.js para gráficos</li>
+                        <li><i class="bi bi-check-circle-fill text-success me-2"></i>Consumo de API REST</li>
+                    </ul>
+                </div>
+            </div>
+            <hr class="bg-light">
+            <p class="mb-0">Proyecto 3 (Opcional) - Mini Frontend • Tiempo estimado: 4-6 días</p>
+        </div>
+    </footer>
+
+    <!-- Bootstrap JS Bundle -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha1/dist/js/bootstrap.bundle.min.js"></script>
+    
+    <script>
+        // Variables globales
+        let allData = [];
+        let filteredData = [];
+        let currentChart = null;
+        let currentPieChart = null;
+        let apiUrl = 'http://localhost:3000/api/data'; // Cambia esta URL por la de tu API
+        
+        // Elementos DOM
+        const apiStatusElement = document.getElementById('apiStatus');
+        const loadingSpinner = document.getElementById('loadingSpinner');
+        const refreshButton = document.getElementById('refreshData');
+        const applyFiltersButton = document.getElementById('applyFilters');
+        const columnFilter = document.getElementById('columnFilter');
+        const valueFilter = document.getElementById('valueFilter');
+        const sortBy = document.getElementById('sortBy');
+        const dataTable = document.getElementById('dataTable');
+        const tableHeaders = document.getElementById('tableHeaders');
+        const tableBody = document.getElementById('tableBody');
+        const showingRows = document.getElementById('showingRows');
+        
+        // Elementos de estadísticas
+        const totalRowsElement = document.getElementById('totalRows');
+        const totalColumnsElement = document.getElementById('totalColumns');
+        const dateRangeElement = document.getElementById('dateRange');
+        const numericColumnsElement = document.getElementById('numericColumns');
+        
+        // Inicialización
+        document.addEventListener('DOMContentLoaded', function() {
+            // Verificar conexión a la API
+            checkApiConnection();
+            
+            // Cargar datos iniciales
+            loadData();
+            
+            // Configurar eventos
+            refreshButton.addEventListener('click', loadData);
+            applyFiltersButton.addEventListener('click', applyFilters);
+            
+            // Simular datos si la API no está disponible (para demostración)
+            setTimeout(() => {
+                if (allData.length === 0) {
+                    console.log("API no disponible, cargando datos de demostración...");
+                    loadDemoData();
+                }
+            }, 3000);
+        });
+        
+        // Verificar conexión a la API
+        async function checkApiConnection() {
+            try {
+                const response = await fetch(apiUrl, { method: 'HEAD' });
+                if (response.ok) {
+                    apiStatusElement.innerHTML = '<span class="api-status connected"></span><small>API conectada</small>';
+                    return true;
+                }
+            } catch (error) {
+                console.error("Error al conectar con la API:", error);
+                apiStatusElement.innerHTML = '<span class="api-status disconnected"></span><small>API desconectada (usando datos demo)</small>';
+            }
+            return false;
+        }
+        
+        // Cargar datos desde la API
+        async function loadData() {
+            showLoading(true);
+            
+            try {
+                // Intentar conectar a la API
+                const isConnected = await checkApiConnection();
+                
+                if (isConnected) {
+                    const response = await fetch(apiUrl);
+                    if (!response.ok) {
+                        throw new Error(`Error HTTP: ${response.status}`);
+                    }
+                    allData = await response.json();
+                    
+                    // Si la API devuelve un formato diferente, adaptarlo
+                    if (allData.data) {
+                        allData = allData.data;
+                    }
+                } else {
+                    // Si no hay conexión, cargar datos de demostración
+                    loadDemoData();
+                }
+                
+                // Procesar datos
+                processData();
+                showLoading(false);
+                
+            } catch (error) {
+                console.error("Error al cargar datos:", error);
+                loadDemoData();
+                showLoading(false);
+            }
+        }
+        
+        // Cargar datos de demostración
+        function loadDemoData() {
+            // Datos de ejemplo (ventas por mes)
+            allData = [
+                { id: 1, mes: 'Enero', ventas: 15000, clientes: 120, region: 'Norte', categoria: 'Electrónicos' },
+                { id: 2, mes: 'Febrero', ventas: 18000, clientes: 145, region: 'Norte', categoria: 'Electrónicos' },
+                { id: 3, mes: 'Marzo', ventas: 22000, clientes: 180, region: 'Sur', categoria: 'Hogar' },
+                { id: 4, mes: 'Abril', ventas: 19500, clientes: 160, region: 'Este', categoria: 'Electrónicos' },
+                { id: 5, mes: 'Mayo', ventas: 24000, clientes: 195, region: 'Oeste', categoria: 'Ropa' },
+                { id: 6, mes: 'Junio', ventas: 21000, clientes: 175, region: 'Sur', categoria: 'Hogar' },
+                { id: 7, mes: 'Julio', ventas: 26000, clientes: 210, region: 'Norte', categoria: 'Electrónicos' },
+                { id: 8, mes: 'Agosto', ventas: 23000, clientes: 190, region: 'Este', categoria: 'Ropa' },
+                { id: 9, mes: 'Septiembre', ventas: 28000, clientes: 225, region: 'Oeste', categoria: 'Hogar' },
+                { id: 10, mes: 'Octubre', ventas: 30000, clientes: 240, region: 'Norte', categoria: 'Electrónicos' },
+                { id: 11, mes: 'Noviembre', ventas: 32000, clientes: 255, region: 'Sur', categoria: 'Electrónicos' },
+                { id: 12, mes: 'Diciembre', ventas: 35000, clientes: 280, region: 'Este', categoria: 'Ropa' }
+            ];
+            
+            apiStatusElement.innerHTML = '<span class="api-status disconnected"></span><small>API desconectada (usando datos demo)</small>';
+        }
+        
+        // Procesar datos cargados
+        function processData() {
+            if (allData.length === 0) {
+                console.error("No hay datos para procesar");
+                return;
+            }
+            
+            // Mostrar datos sin filtrar inicialmente
+            filteredData = [...allData];
+            
+            // Actualizar estadísticas
+            updateStats();
+            
+            // Actualizar filtros
+            updateFilters();
+            
+            // Actualizar tabla
+            updateTable();
+            
+            // Actualizar gráficos
+            updateCharts();
+        }
+        
+        // Actualizar estadísticas
+        function updateStats() {
+            // Filas totales
+            totalRowsElement.textContent = allData.length;
+            
+            // Columnas totales (basado en la primera fila)
+            if (allData.length > 0) {
+                const firstRow = allData[0];
+                const columns = Object.keys(firstRow);
+                totalColumnsElement.textContent = columns.length;
+                
+                // Contar columnas numéricas
+                let numericCount = 0;
+                columns.forEach(col => {
+                    if (typeof firstRow[col] === 'number') {
+                        numericCount++;
+                    }
+                });
+                numericColumnsElement.textContent = numericCount;
+                
+                // Rango de fechas (si existe una columna de fecha)
+                const dateColumns = columns.filter(col => 
+                    col.toLowerCase().includes('fecha') || 
+                    col.toLowerCase().includes('date') ||
+                    col.toLowerCase().includes('mes')
+                );
+                
+                if (dateColumns.length > 0) {
+                    const dateCol = dateColumns[0];
+                    const dates = allData.map(row => row[dateCol]).filter(val => val);
+                    if (dates.length > 0) {
+                        dateRangeElement.textContent = `${dates[0]} - ${dates[dates.length-1]}`;
+                    }
+                }
+            }
+            
+            // Mostrando filas
+            showingRows.textContent = `Mostrando ${filteredData.length} de ${allData.length} filas`;
+        }
+        
+        // Actualizar opciones de filtros
+        function updateFilters() {
+            if (allData.length === 0) return;
+            
+            // Obtener columnas del primer registro
+            const columns = Object.keys(allData[0]);
+            
+            // Limpiar selectores
+            columnFilter.innerHTML = '<option value="all">Todas las columnas</option>';
+            sortBy.innerHTML = '<option value="none">Sin ordenar</option>';
+            
+            // Agregar columnas a los selectores
+            columns.forEach(col => {
+                // Para filtro de columnas
+                const option = document.createElement('option');
+                option.value = col;
+                option.textContent = col;
+                columnFilter.appendChild(option);
+                
+                // Para ordenar
+                const sortOption = document.createElement('option');
+                sortOption.value = col;
+                sortOption.textContent = col;
+                sortBy.appendChild(sortOption);
+            });
+        }
+        
+        // Aplicar filtros
+        function applyFilters() {
+            if (allData.length === 0) return;
+            
+            // Reiniciar datos filtrados
+            filteredData = [...allData];
+            
+            // Aplicar filtro por columna y valor
+            const selectedColumn = columnFilter.value;
+            const filterValue = valueFilter.value.toLowerCase().trim();
+            
+            if (selectedColumn !== 'all' && filterValue !== '') {
+                filteredData = filteredData.filter(row => {
+                    const cellValue = String(row[selectedColumn]).toLowerCase();
+                    return cellValue.includes(filterValue);
+                });
+            }
+            
+            // Aplicar ordenamiento
+            const sortColumn = sortBy.value;
+            if (sortColumn !== 'none') {
+                filteredData.sort((a, b) => {
+                    const valA = a[sortColumn];
+                    const valB = b[sortColumn];
+                    
+                    // Manejar diferentes tipos de datos
+                    if (typeof valA === 'number' && typeof valB === 'number') {
+                        return valA - valB;
+                    } else {
+                        return String(valA).localeCompare(String(valB));
+                    }
+                });
+            }
+            
+            // Actualizar la tabla y gráficos
+            updateTable();
+            updateCharts();
+            updateStats();
+        }
+        
+        // Actualizar tabla
+        function updateTable() {
+            if (filteredData.length === 0) {
+                tableBody.innerHTML = '<tr><td colspan="10" class="text-center">No hay datos para mostrar</td></tr>';
+                return;
+            }
+            
+            // Obtener columnas del primer registro
+            const columns = Object.keys(filteredData[0]);
+            
+            // Actualizar encabezados
+            tableHeaders.innerHTML = '';
+            columns.forEach(col => {
+                const th = document.createElement('th');
+                th.textContent = col;
+                tableHeaders.appendChild(th);
+            });
+            
+            // Actualizar filas
+            tableBody.innerHTML = '';
+            filteredData.forEach(row => {
+                const tr = document.createElement('tr');
+                
+                columns.forEach(col => {
+                    const td = document.createElement('td');
+                    td.textContent = row[col];
+                    tr.appendChild(td);
+                });
+                
+                tableBody.appendChild(tr);
+            });
+            
+            // Actualizar contador de filas
+            showingRows.textContent = `Mostrando ${filteredData.length} de ${allData.length} filas`;
+        }
+        
+        // Actualizar gráficos
+        function updateCharts() {
+            if (filteredData.length === 0) return;
+            
+            // Obtener columnas
+            const columns = Object.keys(filteredData[0]);
+            
+            // Encontrar columnas numéricas para el gráfico principal
+            const numericColumns = columns.filter(col => {
+                return typeof filteredData[0][col] === 'number';
+            });
+            
+            // Encontrar columnas categóricas para el gráfico de pastel
+            const categoricalColumns = columns.filter(col => {
+                return typeof filteredData[0][col] === 'string' && 
+                       !col.toLowerCase().includes('id') &&
+                       filteredData.map(row => row[col]).filter((v, i, a) => a.indexOf(v) === i).length <= 10;
+            });
+            
+            // Gráfico de barras (usar la primera columna numérica disponible)
+            if (numericColumns.length > 0) {
+                const numericCol = numericColumns[0];
+                const labels = filteredData.map(row => row[columns[0]]);
+                const data = filteredData.map(row => row[numericCol]);
+                
+                updateBarChart(labels, data, numericCol);
+            }
+            
+            // Gráfico de pastel (usar la primera columna categórica disponible)
+            if (categoricalColumns.length > 0) {
+                const categoricalCol = categoricalColumns[0];
+                const categoryCounts = {};
+                
+                filteredData.forEach(row => {
+                    const category = row[categoricalCol];
+                    categoryCounts[category] = (categoryCounts[category] || 0) + 1;
+                });
+                
+                const pieLabels = Object.keys(categoryCounts);
+                const pieData = Object.values(categoryCounts);
+                
+                updatePieChart(pieLabels, pieData, categoricalCol);
+            }
+        }
+        
+        // Actualizar gráfico de barras
+        function updateBarChart(labels, data, label) {
+            const ctx = document.getElementById('dataChart').getContext('2d');
+            
+            // Destruir gráfico anterior si existe
+            if (currentChart) {
+                currentChart.destroy();
+            }
+            
+            // Crear nuevo gráfico
+            currentChart = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: label,
+                        data: data,
+                        backgroundColor: 'rgba(67, 97, 238, 0.7)',
+                        borderColor: 'rgba(67, 97, 238, 1)',
+                        borderWidth: 1
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            display: true,
+                            position: 'top'
+                        },
+                        tooltip: {
+                            mode: 'index',
+                            intersect: false
+                        }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            grid: {
+                                color: 'rgba(0, 0, 0, 0.05)'
+                            }
+                        },
+                        x: {
+                            grid: {
+                                display: false
+                            }
+                        }
+                    }
+                }
+            });
+        }
+        
+        // Actualizar gráfico de pastel
+        function updatePieChart(labels, data, label) {
+            const ctx = document.getElementById('pieChart').getContext('2d');
+            
+            // Colores para el gráfico de pastel
+            const backgroundColors = [
+                'rgba(67, 97, 238, 0.7)',
+                'rgba(58, 12, 163, 0.7)',
+                'rgba(76, 201, 240, 0.7)',
+                'rgba(247, 37, 133, 0.7)',
+                'rgba(255, 159, 64, 0.7)',
+                'rgba(75, 192, 192, 0.7)',
+                'rgba(153, 102, 255, 0.7)',
+                'rgba(255, 99, 132, 0.7)',
+                'rgba(54, 162, 235, 0.7)',
+                'rgba(255, 206, 86, 0.7)'
+            ];
+            
+            // Destruir gráfico anterior si existe
+            if (currentPieChart) {
+                currentPieChart.destroy();
+            }
+            
+            // Crear nuevo gráfico
+            currentPieChart = new Chart(ctx, {
+                type: 'pie',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        data: data,
+                        backgroundColor: backgroundColors.slice(0, labels.length),
+                        borderWidth: 1
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            position: 'bottom',
+                            labels: {
+                                padding: 20,
+                                usePointStyle: true
+                            }
+                        },
+                        title: {
+                            display: true,
+                            text: `Distribución por ${label}`,
+                            font: {
+                                size: 14
+                            }
+                        }
+                    }
+                }
+            });
+        }
+        
+        // Mostrar/ocultar spinner de carga
+        function showLoading(show) {
+            loadingSpinner.style.display = show ? 'block' : 'none';
+        }
+    </script>
+</body>
+</html>
